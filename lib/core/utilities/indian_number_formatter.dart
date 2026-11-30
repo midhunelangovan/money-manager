@@ -194,6 +194,7 @@ class IndianNumberTextInputFormatter extends TextInputFormatter {
     String formattedInt = IndianNumberFormatter.formatIntegerString(integerPart);
     if (formattedInt.isEmpty && dotIndex != -1) {
       formattedInt = '0';
+      nonCommaCountBeforeCursor += 1;
     }
 
     String formattedResult;

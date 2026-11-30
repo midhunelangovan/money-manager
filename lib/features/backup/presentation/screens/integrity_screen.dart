@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../../core/database/app_database.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utilities/app_snack_bar.dart';
 import '../../../../core/utilities/date_formatter.dart';
 import '../../../../core/widgets/app_drawer.dart';
 import '../../../../core/widgets/app_header.dart';
@@ -57,6 +59,30 @@ class _IntegrityScreenState extends State<IntegrityScreen> {
             ),
             title: 'Verify Data Integrity',
             actions: [
+              IconButton(
+                icon: const Icon(Icons.description_outlined, color: Colors.white),
+                tooltip: 'Export Diagnostics',
+                onPressed: () async {
+                  try {
+                    final db = await AppDatabase.instance.database;
+                    final path = await AppDatabase.instance.getDatabasePath();
+                    final file = await AppDatabase.instance.protection.exportDiagnosticReport(
+                      db,
+                      dbPath: path,
+                    );
+                    if (context.mounted) {
+                      AppSnackBar.showSuccess(
+                        context,
+                        'Diagnostic report exported: ${file.uri.pathSegments.last}',
+                      );
+                    }
+                  } catch (e) {
+                    if (context.mounted) {
+                      AppSnackBar.showError(context, 'Failed to export diagnostics: $e');
+                    }
+                  }
+                },
+              ),
               IconButton(
                 icon: const Icon(Icons.refresh_rounded, color: Colors.white),
                 tooltip: 'Re-run Checks',

@@ -310,6 +310,7 @@ class _AddEditAccountScreenState extends State<AddEditAccountScreen> {
                           controller: _nameController,
                           hintText: 'e.g. HDFC Bank, Cash, Savings',
                           textCapitalization: TextCapitalization.words,
+                          textInputAction: TextInputAction.next,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                         ),
                       ),

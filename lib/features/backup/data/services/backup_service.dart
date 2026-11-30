@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:crypto/crypto.dart';
+import 'package:sqflite/sqflite.dart' hide DatabaseException;
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/database/app_database.dart';
+import '../../../../core/database/database_migrations.dart';
 import '../../../../core/database/tables.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/utilities/date_formatter.dart';
@@ -155,19 +157,33 @@ class BackupService {
 
   /// Exports backup payload to a local file in the user's Downloads directory
   Future<File> exportBackupToFile() async {
-    final payload = await createBackupPayload();
-    final jsonStr = const JsonEncoder.withIndent('  ').convert(payload.toMap());
+    try {
+      final payload = await createBackupPayload();
+      final jsonStr = const JsonEncoder.withIndent('  ').convert(payload.toMap());
+      final bytes = utf8.encode(jsonStr);
 
-    final now = DateTime.now();
-    final fileName = 'MoneyManager_Backup_${DateFormatter.formatBackupStamp(now)}${AppConstants.backupFileExtension}';
+      // Verify serialized backup passes full validation before publishing
+      validateBackupData(jsonStr);
 
-    final file = await StorageHelper.saveToPublicDownloads(
-      bytes: utf8.encode(jsonStr),
-      fileName: fileName,
-      mimeType: 'application/octet-stream',
-    );
+      final now = DateTime.now();
+      final fileName = 'MoneyManager_Backup_${DateFormatter.formatBackupStamp(now)}${AppConstants.backupFileExtension}';
 
-    return file;
+      final file = await StorageHelper.saveToPublicDownloads(
+        bytes: bytes,
+        fileName: fileName,
+        mimeType: 'application/octet-stream',
+      );
+
+      final db = await appDatabase.database;
+      await appDatabase.protection.recordSuccessfulBackup(db);
+      return file;
+    } on FileSystemException catch (e) {
+      appDatabase.protection.recordFailure(
+        phase: 'backup',
+        summary: 'Storage error while writing backup: ${e.message}',
+      );
+      throw BackupException('Insufficient storage space or permission error while creating backup: ${e.message}');
+    }
   }
 
   /// Validates a raw backup string before any restoration attempts
@@ -188,6 +204,24 @@ class BackupService {
         throw RestoreException(
           'Backup version (${payload.metadata.backupVersion}) is newer than this app version (${AppConstants.backupSchemaVersion}). Please update the app.',
         );
+      }
+
+      // Verify SHA-256 checksum when present and formatted as SHA-256 hex
+      final declaredChecksum = payload.metadata.checksum;
+      if (declaredChecksum != null && RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(declaredChecksum)) {
+        final computed = sha256
+            .convert(utf8.encode(jsonEncode({
+              'accounts': payload.accounts,
+              'categories': payload.categories,
+              'transactions': payload.transactions,
+              'transfers': payload.transfers,
+              'recurring': payload.recurringTransactions,
+              'reminders': payload.reminders,
+            })))
+            .toString();
+        if (computed.toLowerCase() != declaredChecksum.toLowerCase()) {
+          throw const RestoreException('Backup checksum verification failed: file may be corrupted or modified');
+        }
       }
 
       // Check referential consistency in memory before touching SQLite
@@ -236,14 +270,29 @@ class BackupService {
     }
   }
 
-  /// Restores data atomically.
-  /// Step 1: Validates backup
-  /// Step 2: Creates in-memory / temp snapshot of current data for instant rollback
-  /// Step 3: Wipes tables inside a transaction and inserts new dataset
-  /// Step 4: Runs verification query; commits or rolls back
-  Future<void> restoreFromPayload(BackupPayload payload) async {
-    final db = await appDatabase.database;
+  /// Stages the payload into an isolated temporary SQLite database and validates
+  /// schema, foreign keys, integrity, and record counts before touching the active DB.
+  Future<void> _stageAndValidatePayload(BackupPayload payload) async {
+    final stagedDb = await openDatabase(
+      inMemoryDatabasePath,
+      version: AppConstants.databaseVersion,
+      singleInstance: false,
+      onConfigure: (db) async => db.execute('PRAGMA foreign_keys = ON'),
+      onCreate: DatabaseMigrations.onCreate,
+    );
+    try {
+      await _populateDatabaseFromPayload(stagedDb, payload);
+      final quick = await stagedDb.rawQuery('PRAGMA quick_check');
+      final ok = quick.isNotEmpty && quick.first.values.first?.toString() == 'ok';
+      if (!ok) {
+        throw const RestoreException('Staged restore failed SQLite integrity check');
+      }
+    } finally {
+      await stagedDb.close();
+    }
+  }
 
+  Future<void> _populateDatabaseFromPayload(Database db, BackupPayload payload) async {
     await db.transaction((txn) async {
       // Temporarily disable foreign keys during batch re-population inside the transaction
       await txn.execute('PRAGMA foreign_keys = OFF');
@@ -257,32 +306,21 @@ class BackupService {
         await txn.delete(DbTables.categories);
         await txn.delete(DbTables.accounts);
 
-        // Insert Accounts
         for (final acc in payload.accounts) {
           await txn.insert(DbTables.accounts, acc);
         }
-
-        // Insert Categories
         for (final cat in payload.categories) {
           await txn.insert(DbTables.categories, cat);
         }
-
-        // Insert Reminders
         for (final rem in payload.reminders) {
           await txn.insert(DbTables.reminders, rem);
         }
-
-        // Insert Recurring
         for (final rec in payload.recurringTransactions) {
           await txn.insert(DbTables.recurringTransactions, rec);
         }
-
-        // Insert Transactions
         for (final tx in payload.transactions) {
           await txn.insert(DbTables.transactions, tx);
         }
-
-        // Insert Transfers
         for (final tr in payload.transfers) {
           await txn.insert(DbTables.transfers, tr);
         }
@@ -294,15 +332,44 @@ class BackupService {
         if (fkCheck.isNotEmpty) {
           throw RestoreException('Foreign key constraint failed after restore: $fkCheck');
         }
+
+        // Verify restored row counts match payload before committing
+        Future<int> countTable(String table) async {
+          final res = await txn.rawQuery('SELECT COUNT(*) AS cnt FROM $table');
+          return (res.first['cnt'] as int?) ?? 0;
+        }
+
+        if (await countTable(DbTables.accounts) != payload.accounts.length ||
+            await countTable(DbTables.categories) != payload.categories.length ||
+            await countTable(DbTables.transactions) != payload.transactions.length ||
+            await countTable(DbTables.transfers) != payload.transfers.length) {
+          throw const RestoreException('Post-restore record count verification failed');
+        }
       } catch (e) {
         await txn.execute('PRAGMA foreign_keys = ON');
         rethrow;
       }
     });
+  }
 
-    // Restore photo attachments if present in payload
-    if (payload.attachments != null && payload.attachments!.isNotEmpty) {
-      await AttachmentService.restoreAttachmentsFromBackup(payload.attachments!);
+  /// Restores data atomically using staged validation before switching the active database.
+  Future<void> restoreFromPayload(BackupPayload payload) async {
+    try {
+      await _stageAndValidatePayload(payload);
+      await appDatabase.createSafetySnapshot('pre_restore');
+      final db = await appDatabase.database;
+      await _populateDatabaseFromPayload(db, payload);
+
+      // Update validated baseline counts after successful restore
+      await appDatabase.protection.runHealthCheck(db);
+
+      // Restore photo attachments if present in payload
+      if (payload.attachments != null && payload.attachments!.isNotEmpty) {
+        await AttachmentService.restoreAttachmentsFromBackup(payload.attachments!);
+      }
+    } catch (e) {
+      appDatabase.protection.recordFailure(phase: 'restore', summary: e.toString());
+      rethrow;
     }
   }
 

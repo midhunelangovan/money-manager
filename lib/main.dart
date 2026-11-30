@@ -10,6 +10,8 @@ import 'core/services/widget_service.dart';
 import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
 import 'core/utilities/app_logger.dart';
+import 'core/utilities/app_snack_bar.dart';
+import 'core/utilities/focus_utils.dart';
 import 'core/widgets/app_drawer.dart';
 import 'core/widgets/app_splash_view.dart';
 import 'features/accounts/data/repositories/account_repository_impl.dart';
@@ -204,7 +206,11 @@ class MoneyManagerApp extends StatelessWidget {
       darkTheme: AppTheme.darkTheme(settings.accentColor, settings.isMinimalMode),
       builder: (context, child) {
         if (child == null) return const SizedBox.shrink();
-        return child;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: FocusUtils.unfocus,
+          child: child,
+        );
       },
       home: settings.isLoading
           ? const AppSplashView()
@@ -236,6 +242,12 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     // Run idempotent recurring schedule processor on app launch!
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      if (AppDatabase.instance.unexpectedEmptyDatabaseDetected) {
+        AppSnackBar.showError(
+          context,
+          'Warning: Database appears unexpectedly empty. Restore your latest .mmb backup from Settings → Data & Storage.',
+        );
+      }
       try {
         final recurring = Provider.of<RecurringProvider?>(context, listen: false);
         recurring?.processDueTransactions().then((result) {

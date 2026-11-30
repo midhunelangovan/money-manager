@@ -8,6 +8,7 @@ import '../../../../core/services/attachment_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utilities/app_logger.dart';
 import '../../../../core/utilities/app_snack_bar.dart';
+import '../../../../core/utilities/focus_utils.dart';
 import '../../../../core/utilities/id_generator.dart';
 import '../../../../core/utilities/indian_number_formatter.dart';
 import '../../../../core/utilities/money.dart';
@@ -345,6 +346,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   }
 
   void _openCalculator() async {
+    FocusUtils.unfocus();
     final currentVal = IndianNumberFormatter.parseToDouble(_amountController.text);
     final result = await CalculatorDialog.show(context, initialValue: currentVal);
     if (result != null && mounted) {
@@ -358,6 +360,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   }
 
   void _openDatePicker() async {
+    FocusUtils.unfocus();
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
@@ -378,6 +381,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   }
 
   void _showAllCategoriesSheet(List<Category> allCategories) async {
+    FocusUtils.unfocus();
     final selected = await Navigator.of(context).push<Category>(
       MaterialPageRoute(
         builder: (_) => CategoriesScreen(
@@ -400,6 +404,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   }
 
   void _showAccountPicker(BuildContext context, bool isDestination) {
+    FocusUtils.unfocus();
     final accountProvider = context.read<AccountProvider>();
     final accounts = accountProvider.accountsWithBalances;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -490,6 +495,7 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   }
 
   void _showImagePickerOptions(BuildContext context, {int? replaceIndex}) {
+    FocusUtils.unfocus();
     if (_receiptPaths.length >= 3 && replaceIndex == null) {
       AppSnackBar.showInfo(context, 'Maximum 3 photos allowed.');
       return;
@@ -818,13 +824,10 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
               ),
             ),
 
-          // Scrollable Form Body with background tap to unfocus
+          // Scrollable Form Body
           Expanded(
-            child: GestureDetector(
-              onTap: () => FocusScope.of(context).unfocus(),
-              behavior: HitTestBehavior.translucent,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
                 children: [
                   // 2. Amount Entry Row (Minimal, centered, transparent background, thin underline)
                   Center(
@@ -1139,7 +1142,6 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
               ],
             ),
           ),
-        ),
 
           // 8. Bottom Add Button (Warm yellow wide pill button)
           AppBottomButton(

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../constants/app_currency.dart';
 import '../theme/app_colors.dart';
+import '../utilities/focus_utils.dart';
 
 class CurrencyPickerDialog extends StatefulWidget {
   final AppCurrency selectedCurrency;
@@ -14,6 +15,7 @@ class CurrencyPickerDialog extends StatefulWidget {
     BuildContext context, {
     required AppCurrency selectedCurrency,
   }) {
+    FocusUtils.unfocus();
     return showModalBottomSheet<AppCurrency>(
       context: context,
       isScrollControlled: true,
@@ -62,8 +64,11 @@ class _CurrencyPickerDialogState extends State<CurrencyPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return DraggableScrollableSheet(
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: DraggableScrollableSheet(
       initialChildSize: 0.7,
       maxChildSize: 0.9,
       minChildSize: 0.5,
@@ -172,6 +177,7 @@ class _CurrencyPickerDialogState extends State<CurrencyPickerDialog> {
           ),
         );
       },
+    ),
     );
   }
 }

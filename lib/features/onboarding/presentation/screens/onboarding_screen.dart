@@ -459,6 +459,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   label: 'ACCOUNT NAME',
                   controller: _accountNameController,
                   hintText: 'e.g. Main Account',
+                  textInputAction: TextInputAction.next,
                   prefixIcon: const Icon(Icons.account_balance_rounded),
                   style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
                 ),

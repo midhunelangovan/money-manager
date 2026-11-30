@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
+import '../utilities/focus_utils.dart';
 
 class AppSelectItem<T> {
   final T value;
@@ -59,6 +60,7 @@ class AppSelectField<T> extends StatelessWidget {
 
   void _openPicker(BuildContext context) async {
     if (!enabled || onChanged == null) return;
+    FocusUtils.unfocus();
 
     final selected = await showModalBottomSheet<T>(
       context: context,
@@ -240,11 +242,14 @@ class _AppSelectModalState<T> extends State<_AppSelectModal<T>> {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final filtered = _filteredItems;
+    final bottomInset = MediaQuery.of(context).viewInsets.bottom;
 
-    return Container(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.75,
-      ),
+    return Padding(
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.75,
+        ),
       decoration: BoxDecoration(
         color: isDark ? AppColors.darkSurfaceCard : Colors.white,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
@@ -439,6 +444,7 @@ class _AppSelectModalState<T> extends State<_AppSelectModal<T>> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

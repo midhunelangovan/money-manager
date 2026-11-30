@@ -5,6 +5,7 @@ import '../../../../core/constants/app_category_icons.dart';
 import '../../../../core/navigation/navigation_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utilities/app_snack_bar.dart';
+import '../../../../core/utilities/focus_utils.dart';
 import '../../../../core/utilities/id_generator.dart';
 import '../../../../core/widgets/app_bottom_button.dart';
 import '../../../../core/widgets/app_header.dart';
@@ -153,66 +154,72 @@ class _AddEditCategoryScreenState extends State<AddEditCategoryScreen> {
   }
 
   void _openPlannedOutlayDialog() async {
+    FocusUtils.unfocus();
     final currencyCode = context.read<SettingsProvider>().currencyCode;
     final controller = TextEditingController(
       text: _plannedOutlay != null ? _plannedOutlay!.toStringAsFixed(0) : '',
     );
 
-    final result = await showDialog<double?>(
-      context: context,
-      builder: (ctx) {
-        final isDark = Theme.of(ctx).brightness == Brightness.dark;
-        return AlertDialog(
-          backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-          title: Text(
-            'Planned Outlay ($currencyCode / month)',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-          ),
-          content: TextField(
-            controller: controller,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            autofocus: true,
-            decoration: InputDecoration(
-              hintText: 'Enter amount (e.g. 5000)',
-              prefixText: '$currencyCode ',
-              isDense: true,
+    try {
+      final result = await showDialog<double?>(
+        context: context,
+        builder: (ctx) {
+          final isDark = Theme.of(ctx).brightness == Brightness.dark;
+          return AlertDialog(
+            backgroundColor: isDark ? AppColors.darkSurfaceCard : Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            title: Text(
+              'Planned Outlay ($currencyCode / month)',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, -1.0), // -1 means Clear
-              child: const Text('Clear', style: TextStyle(color: AppColors.expense)),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, null),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            content: TextField(
+              controller: controller,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              autofocus: true,
+              decoration: InputDecoration(
+                hintText: 'Enter amount (e.g. 5000)',
+                prefixText: '$currencyCode ',
+                isDense: true,
               ),
-              onPressed: () {
-                final val = double.tryParse(controller.text.trim());
-                Navigator.pop(ctx, val);
-              },
-              child: const Text('Set'),
             ),
-          ],
-        );
-      },
-    );
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, -1.0), // -1 means Clear
+                child: const Text('Clear', style: TextStyle(color: AppColors.expense)),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, null),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                onPressed: () {
+                  final val = double.tryParse(controller.text.trim());
+                  Navigator.pop(ctx, val);
+                },
+                child: const Text('Set'),
+              ),
+            ],
+          );
+        },
+      );
 
-    if (result != null) {
-      setState(() {
-        _plannedOutlay = result < 0 ? null : result;
-      });
+      if (result != null && mounted) {
+        setState(() {
+          _plannedOutlay = result < 0 ? null : result;
+        });
+      }
+    } finally {
+      controller.dispose();
     }
   }
 
   void _openFullIconSelector(BuildContext context, bool isDark) {
+    FocusUtils.unfocus();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -247,7 +254,12 @@ class _AddEditCategoryScreenState extends State<AddEditCategoryScreen> {
 
             return SafeArea(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  16 + MediaQuery.of(ctx).viewInsets.bottom,
+                ),
                 constraints: BoxConstraints(
                   maxHeight: MediaQuery.of(context).size.height * 0.80,
                 ),
