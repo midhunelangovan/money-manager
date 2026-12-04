@@ -12,6 +12,40 @@ class DateFormatter {
   static String formatDate(DateTime date) => _dayMonthYear.format(date);
   static String formatTime(DateTime date) => DateFormat('h:mm a').format(date);
   static String formatDateAndTime(DateTime date) => '${_dayMonthYear.format(date)}, ${DateFormat('h:mm a').format(date)}';
+
+  /// Distinguishes transactions with an actual recorded time from date-only records (midnight 00:00:00.000).
+  ///
+  /// A midnight timestamp is treated as an actual 12:00 AM time only when [createdAt]
+  /// is on the same calendar day at 00:00; otherwise it is treated as date-only.
+  static bool hasRecordedTime(DateTime date, {DateTime? createdAt}) {
+    final isMidnight =
+        date.hour == 0 && date.minute == 0 && date.second == 0 && date.millisecond == 0;
+    if (!isMidnight) return true;
+    if (createdAt != null &&
+        createdAt.year == date.year &&
+        createdAt.month == date.month &&
+        createdAt.day == date.day &&
+        createdAt.hour == 0 &&
+        createdAt.minute == 0) {
+      return true;
+    }
+    return false;
+  }
+
+  /// Formats a transaction's timestamp consistently without inventing a fake `12:00 AM`
+  /// for date-only transactions.
+  static String formatTransactionTimestamp(
+    DateTime date, {
+    DateTime? createdAt,
+    bool showDate = false,
+  }) {
+    final hasTime = hasRecordedTime(date, createdAt: createdAt);
+    if (showDate) {
+      final dateLabel = formatRelative(date);
+      return hasTime ? '$dateLabel, ${formatTime(date)}' : dateLabel;
+    }
+    return hasTime ? formatTime(date) : '';
+  }
   static String formatShort(DateTime date) => _dayMonth.format(date);
   static String formatMonthYear(DateTime date) => _monthYear.format(date);
   static String formatFullWithDay(DateTime date) => DateFormat('MMMM d, yyyy (E)').format(date);

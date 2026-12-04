@@ -174,6 +174,18 @@ class AppTheme {
           if (states.contains(WidgetState.selected)) return primaryColor;
           return AppColors.lightTextPrimary;
         }),
+        hourMinuteTextStyle: const TextStyle(
+          fontSize: 40,
+          fontWeight: FontWeight.w700,
+          height: 1.1,
+        ),
+        dayPeriodShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        dayPeriodTextStyle: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
         dayPeriodColor: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return primaryColor.withValues(alpha: 0.15);
           return AppColors.lightSurfaceElevated;
@@ -521,6 +533,18 @@ class AppTheme {
           if (states.contains(WidgetState.selected)) return darkPrimaryColor;
           return AppColors.darkTextPrimary;
         }),
+        hourMinuteTextStyle: const TextStyle(
+          fontSize: 40,
+          fontWeight: FontWeight.w700,
+          height: 1.1,
+        ),
+        dayPeriodShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+        dayPeriodTextStyle: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w700,
+        ),
         dayPeriodColor: WidgetStateColor.resolveWith((states) {
           if (states.contains(WidgetState.selected)) return darkPrimaryColor.withValues(alpha: 0.25);
           return AppColors.darkSurfaceElevated;

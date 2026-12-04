@@ -4,6 +4,7 @@ import '../../../../core/navigation/navigation_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utilities/app_snack_bar.dart';
 import '../../../../core/utilities/date_formatter.dart';
+import '../../../../core/utilities/focus_utils.dart';
 import '../../../../core/utilities/id_generator.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_header.dart';
@@ -124,23 +125,25 @@ class _AddEditReminderScreenState extends State<AddEditReminderScreen> {
   }
 
   Future<void> _pickDate() async {
+    FocusUtils.unfocus();
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
       firstDate: DateTime(2020),
       lastDate: DateTime(2040),
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedDate = picked);
     }
   }
 
   Future<void> _pickTime() async {
+    FocusUtils.unfocus();
     final picked = await showTimePicker(
       context: context,
       initialTime: _selectedTime,
     );
-    if (picked != null) {
+    if (picked != null && mounted) {
       setState(() => _selectedTime = picked);
     }
   }

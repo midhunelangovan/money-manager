@@ -41,6 +41,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _hasResolvedInitialAccount = false;
   DashboardFocusMode? _lastKnownFocus;
   String? _lastKnownSelectedAccountId;
+  String? _lastKnownPrimaryAccountId;
 
   @override
   void initState() {
@@ -51,6 +52,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     _lastKnownFocus = settings.dashboardFocus;
     _lastKnownSelectedAccountId = settings.dashboardSelectedAccountId;
+    _lastKnownPrimaryAccountId = settings.primaryAccountId;
 
     if (accountProvider.accountsWithBalances.isEmpty && !accountProvider.isLoading) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -102,11 +104,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       final focusChanged = settings.dashboardFocus != _lastKnownFocus ||
           (settings.dashboardFocus == DashboardFocusMode.selectedAccount &&
-              settings.dashboardSelectedAccountId != _lastKnownSelectedAccountId);
+              settings.dashboardSelectedAccountId != _lastKnownSelectedAccountId) ||
+          (settings.dashboardFocus == DashboardFocusMode.primaryAccount &&
+              settings.primaryAccountId != _lastKnownPrimaryAccountId);
 
       if (focusChanged) {
         _lastKnownFocus = settings.dashboardFocus;
         _lastKnownSelectedAccountId = settings.dashboardSelectedAccountId;
+        _lastKnownPrimaryAccountId = settings.primaryAccountId;
         String? targetId;
         switch (settings.dashboardFocus) {
           case DashboardFocusMode.allAccounts:
@@ -142,11 +147,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Check if settings changed externally (e.g. from Currency & Accounts Settings screen)
     final focusChanged = settings.dashboardFocus != _lastKnownFocus ||
         (settings.dashboardFocus == DashboardFocusMode.selectedAccount &&
-            settings.dashboardSelectedAccountId != _lastKnownSelectedAccountId);
+            settings.dashboardSelectedAccountId != _lastKnownSelectedAccountId) ||
+        (settings.dashboardFocus == DashboardFocusMode.primaryAccount &&
+            settings.primaryAccountId != _lastKnownPrimaryAccountId);
 
     if (focusChanged) {
       _lastKnownFocus = settings.dashboardFocus;
       _lastKnownSelectedAccountId = settings.dashboardSelectedAccountId;
+      _lastKnownPrimaryAccountId = settings.primaryAccountId;
       String? targetId;
       switch (settings.dashboardFocus) {
         case DashboardFocusMode.allAccounts:
@@ -1032,7 +1040,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                             ? EntryMode.expense
                                             : EntryMode.income,
                                         initialAccountId: effectiveAccountId ?? settings.primaryAccountId,
-                                        initialDate: filter.anchorDate,
+                                        initialDate: () {
+                                          final nowTime = DateTime.now();
+                                          return DateTime(
+                                            filter.anchorDate.year,
+                                            filter.anchorDate.month,
+                                            filter.anchorDate.day,
+                                            nowTime.hour,
+                                            nowTime.minute,
+                                            nowTime.second,
+                                          );
+                                        }(),
                                       ),
                                     ),
                                   );
@@ -1110,6 +1128,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.only(bottom: 8.0),
           child: TransactionListItem(
             item: item,
+            showDate: true,
             onTap: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(

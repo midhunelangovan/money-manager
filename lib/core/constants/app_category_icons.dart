@@ -27,6 +27,9 @@ class CategoryIconGroup {
 }
 
 class AppCategoryIcons {
+  /// Sentinel IconData for the lightweight vector chicken icon (rendered via CustomPainter).
+  static const IconData chickenIconData = IconData(0xF0001, fontFamily: 'KalsCustomVector');
+
   static const List<CategoryIconGroup> groups = [
     CategoryIconGroup(
       title: 'Accounts & Money',
@@ -65,6 +68,7 @@ class AppCategoryIcons {
         CategoryIconItem(id: 'dinner_dining_rounded', label: 'Dinner', icon: Icons.dinner_dining_rounded, searchKeywords: ['dinner', 'dining', 'food']),
         CategoryIconItem(id: 'takeout_dining_rounded', label: 'Takeout', icon: Icons.takeout_dining_rounded, searchKeywords: ['takeout', 'delivery', 'swiggy', 'zomato', 'food']),
         CategoryIconItem(id: 'local_drink_rounded', label: 'Beverage', icon: Icons.local_drink_rounded, searchKeywords: ['drink', 'beverage', 'water', 'juice']),
+        CategoryIconItem(id: 'chicken', label: 'Chicken', icon: chickenIconData, searchKeywords: ['chicken', 'poultry', 'hen', 'rooster', 'meat', 'non-veg', 'biryani']),
       ],
     ),
     CategoryIconGroup(

@@ -99,8 +99,10 @@ class SettingsProvider extends ChangeNotifier {
       }
 
       final primaryAccStr = await db.getSetting('primary_account_id');
-      if (primaryAccStr != null) {
-        _primaryAccountId = primaryAccStr;
+      if (primaryAccStr != null && primaryAccStr.trim().isNotEmpty) {
+        _primaryAccountId = primaryAccStr.trim();
+      } else {
+        _primaryAccountId = null;
       }
 
       final focusStr = await db.getSetting('dashboard_focus');
@@ -216,36 +218,43 @@ class SettingsProvider extends ChangeNotifier {
     }
   }
 
-  void setPrimaryAccountId(String? accountId) {
+  Future<void> setPrimaryAccountId(String? accountId) async {
     _primaryAccountId = accountId;
     notifyListeners();
-    if (accountId != null) {
-      _db.setSetting('primary_account_id', accountId);
-    }
+    await _db.setSetting('primary_account_id', accountId ?? '');
   }
 
-  void setDashboardFocus(DashboardFocusMode focus) {
+  /// Safely reconciles primary and selected account preferences when an account
+  /// is deleted or archived, without overwriting a valid existing preference.
+  Future<void> reconcileAfterAccountChange(List<String> activeAccountIds) async {
+    if (_primaryAccountId != null && !activeAccountIds.contains(_primaryAccountId)) {
+      _primaryAccountId = activeAccountIds.isNotEmpty ? activeAccountIds.first : null;
+      await _db.setSetting('primary_account_id', _primaryAccountId ?? '');
+    }
+    if (_dashboardSelectedAccountId != null &&
+        !activeAccountIds.contains(_dashboardSelectedAccountId)) {
+      _dashboardSelectedAccountId = _primaryAccountId;
+      await _db.setSetting('dashboard_selected_account_id', _dashboardSelectedAccountId ?? '');
+    }
+    notifyListeners();
+  }
+
+  Future<void> setDashboardFocus(DashboardFocusMode focus) async {
     _dashboardFocus = focus;
     notifyListeners();
-    _db.setSetting('dashboard_focus', focus.name);
+    await _db.setSetting('dashboard_focus', focus.name);
   }
 
-  void setDashboardSelectedAccountId(String? accountId) {
+  Future<void> setDashboardSelectedAccountId(String? accountId) async {
     _dashboardSelectedAccountId = accountId;
     notifyListeners();
-    if (accountId != null) {
-      _db.setSetting('dashboard_selected_account_id', accountId);
-    } else {
-      _db.setSetting('dashboard_selected_account_id', '');
-    }
+    await _db.setSetting('dashboard_selected_account_id', accountId ?? '');
   }
 
-  void setDefaultTransactionAccountId(String? accountId) {
+  Future<void> setDefaultTransactionAccountId(String? accountId) async {
     _defaultTransactionAccountId = accountId;
     notifyListeners();
-    if (accountId != null) {
-      _db.setSetting('default_tx_account_id', accountId);
-    }
+    await _db.setSetting('default_tx_account_id', accountId ?? '');
   }
 
   void setDefaultPeriod(TimePeriod period) {

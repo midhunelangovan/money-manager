@@ -1,5 +1,105 @@
 import 'package:flutter/material.dart';
+import '../constants/app_category_icons.dart';
 import '../theme/app_colors.dart';
+
+/// Lightweight vector glyph renderer supporting both Material [IconData]
+/// and custom zero-asset vector symbols (such as the chicken icon).
+class AppCategoryGlyph extends StatelessWidget {
+  final IconData icon;
+  final double size;
+  final Color color;
+
+  const AppCategoryGlyph({
+    super.key,
+    required this.icon,
+    required this.size,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (icon == AppCategoryIcons.chickenIconData) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _ChickenIconPainter(color: color),
+        ),
+      );
+    }
+    return Icon(icon, size: size, color: color);
+  }
+}
+
+class _ChickenIconPainter extends CustomPainter {
+  final Color color;
+
+  const _ChickenIconPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.shortestSide / 24.0;
+    final fill = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.8 * s
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    // Comb on top of head
+    final comb = Path()
+      ..moveTo(9.0 * s, 5.2 * s)
+      ..cubicTo(8.5 * s, 3.3 * s, 10.6 * s, 3.0 * s, 11.2 * s, 4.4 * s)
+      ..cubicTo(11.8 * s, 3.0 * s, 13.8 * s, 3.3 * s, 13.3 * s, 5.1 * s)
+      ..cubicTo(14.6 * s, 4.2 * s, 15.8 * s, 5.4 * s, 14.5 * s, 6.6 * s)
+      ..close();
+    canvas.drawPath(comb, fill);
+
+    // Body + head + tail silhouette
+    final body = Path()
+      ..moveTo(7.5 * s, 9.2 * s)
+      ..cubicTo(7.5 * s, 6.4 * s, 10.2 * s, 5.0 * s, 12.6 * s, 5.6 * s)
+      ..cubicTo(14.5 * s, 6.1 * s, 15.2 * s, 8.0 * s, 14.5 * s, 9.8 * s)
+      ..cubicTo(16.8 * s, 9.8 * s, 18.8 * s, 8.4 * s, 20.6 * s, 6.8 * s)
+      ..cubicTo(20.9 * s, 9.4 * s, 20.1 * s, 11.4 * s, 18.8 * s, 12.7 * s)
+      ..cubicTo(19.3 * s, 15.8 * s, 16.5 * s, 18.4 * s, 12.6 * s, 18.4 * s)
+      ..cubicTo(8.9 * s, 18.4 * s, 6.6 * s, 16.0 * s, 6.6 * s, 12.6 * s)
+      ..cubicTo(6.6 * s, 11.2 * s, 7.0 * s, 10.0 * s, 7.5 * s, 9.2 * s)
+      ..close();
+    canvas.drawPath(body, stroke);
+
+    // Beak
+    final beak = Path()
+      ..moveTo(7.4 * s, 8.3 * s)
+      ..lineTo(4.3 * s, 9.4 * s)
+      ..lineTo(7.1 * s, 10.4 * s)
+      ..close();
+    canvas.drawPath(beak, fill);
+
+    // Eye
+    canvas.drawCircle(Offset(10.0 * s, 8.2 * s), 0.9 * s, fill);
+
+    // Wing curve
+    final wing = Path()
+      ..moveTo(10.8 * s, 12.2 * s)
+      ..cubicTo(12.2 * s, 11.2 * s, 15.2 * s, 11.8 * s, 16.0 * s, 14.0 * s)
+      ..cubicTo(14.2 * s, 15.5 * s, 11.4 * s, 15.0 * s, 10.8 * s, 12.2 * s);
+    canvas.drawPath(wing, stroke);
+
+    // Legs
+    canvas.drawLine(Offset(11.0 * s, 18.4 * s), Offset(10.6 * s, 21.2 * s), stroke);
+    canvas.drawLine(Offset(14.2 * s, 18.4 * s), Offset(14.2 * s, 21.2 * s), stroke);
+    canvas.drawLine(Offset(9.4 * s, 21.2 * s), Offset(11.8 * s, 21.2 * s), stroke);
+    canvas.drawLine(Offset(13.0 * s, 21.2 * s), Offset(15.4 * s, 21.2 * s), stroke);
+  }
+
+  @override
+  bool shouldRepaint(covariant _ChickenIconPainter oldDelegate) =>
+      oldDelegate.color != color;
+}
 
 /// Reusable, reference-matched category icon component.
 ///
@@ -78,8 +178,8 @@ class AppCategoryIcon extends StatelessWidget {
         border: borderDecoration,
       ),
       child: Center(
-        child: Icon(
-          icon,
+        child: AppCategoryGlyph(
+          icon: icon,
           size: iconSize,
           color: glyphColor,
         ),

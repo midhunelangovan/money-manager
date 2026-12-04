@@ -239,6 +239,13 @@ class _AddEditAccountScreenState extends State<AddEditAccountScreen> {
       try {
         await provider.deleteAccount(acc.id);
         if (mounted) {
+          final activeIds = provider.accountsWithBalances
+              .where((a) => !a.account.isArchived)
+              .map((a) => a.account.id)
+              .toList();
+          await context.read<SettingsProvider>().reconcileAfterAccountChange(activeIds);
+        }
+        if (mounted) {
           Navigator.pop(context, true);
           WidgetsBinding.instance.addPostFrameCallback((_) {
             final rootContext = MainNavigationService.navigatorKey.currentContext;

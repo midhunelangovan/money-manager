@@ -8,6 +8,7 @@ import '../../../../core/utilities/app_snack_bar.dart';
 import '../../../../core/utilities/focus_utils.dart';
 import '../../../../core/utilities/id_generator.dart';
 import '../../../../core/widgets/app_bottom_button.dart';
+import '../../../../core/widgets/app_category_icon.dart';
 import '../../../../core/widgets/app_header.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/category.dart';
@@ -362,8 +363,8 @@ class _AddEditCategoryScreenState extends State<AddEditCategoryScreen> {
                                                       ),
                                                     ),
                                                     child: Center(
-                                                      child: Icon(
-                                                        item.icon,
+                                                      child: AppCategoryGlyph(
+                                                        icon: item.icon,
                                                         size: 24,
                                                         color: isSel ? Colors.white : (isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary),
                                                       ),
@@ -567,8 +568,8 @@ class _AddEditCategoryScreenState extends State<AddEditCategoryScreen> {
                         ],
                       ),
                       child: Center(
-                        child: Icon(
-                          activeIconData,
+                        child: AppCategoryGlyph(
+                          icon: activeIconData,
                           size: 28,
                           color: Colors.white,
                         ),

@@ -14,12 +14,14 @@ class TransactionListItem extends StatelessWidget {
   final LedgerItem item;
   final VoidCallback? onTap;
   final VoidCallback? onDelete;
+  final bool showDate;
 
   const TransactionListItem({
     super.key,
     required this.item,
     this.onTap,
     this.onDelete,
+    this.showDate = false,
   });
 
   @override
@@ -275,15 +277,25 @@ class TransactionListItem extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      DateFormatter.formatTime(item.date),
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted,
-                        fontWeight: FontWeight.w500,
+                    if (DateFormatter.formatTransactionTimestamp(
+                      item.date,
+                      createdAt: item.createdAt,
+                      showDate: showDate,
+                    ).isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        DateFormatter.formatTransactionTimestamp(
+                          item.date,
+                          createdAt: item.createdAt,
+                          showDate: showDate,
+                        ),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted,
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
               ),
