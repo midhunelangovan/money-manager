@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../features/backup/presentation/providers/backup_provider.dart';
+import '../../features/backup/presentation/screens/google_backup_settings_screen.dart';
 import '../../features/categories/presentation/screens/categories_screen.dart';
 import '../../features/recurring/presentation/screens/recurring_screen.dart';
 import '../../features/reminders/presentation/screens/reminders_screen.dart';
@@ -9,6 +11,7 @@ import '../../features/settings/presentation/screens/about_screen.dart';
 import '../../features/settings/presentation/screens/settings_screen.dart';
 import '../navigation/navigation_service.dart';
 import '../theme/app_colors.dart';
+import '../utilities/date_formatter.dart';
 import 'profile_avatar.dart';
 
 class AppDrawer extends StatelessWidget {
@@ -210,6 +213,7 @@ class AppDrawer extends StatelessWidget {
                 ],
               ),
             ),
+            const _SidebarGoogleBackupStatus(),
           ],
         ),
       ),
@@ -255,6 +259,128 @@ class AppDrawer extends StatelessWidget {
         visualDensity: const VisualDensity(horizontal: -2, vertical: -1.5),
         onTap: onTap,
       ),
+    );
+  }
+}
+
+class _SidebarGoogleBackupStatus extends StatelessWidget {
+  const _SidebarGoogleBackupStatus();
+
+  @override
+  Widget build(BuildContext context) {
+    final backupProvider = context.watch<BackupProvider>();
+    final cfg = backupProvider.cloudBackupConfig;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = AppColors.textPrimary(isDark);
+    final textSecondary = AppColors.textSecondary(isDark);
+    final primaryColor = Theme.of(context).colorScheme.primary;
+    final isConnected = cfg.isConnected && (cfg.connectedEmail?.isNotEmpty ?? false);
+
+    final String statusTitle = isConnected
+        ? 'Google Backup • Connected'
+        : 'Google Backup • Not connected';
+    final String? emailLine = isConnected ? cfg.connectedEmail : null;
+    final String subtitle = isConnected
+        ? (cfg.lastBackupAt != null
+            ? 'Last backup: ${DateFormatter.formatRelativeDateAndTime(cfg.lastBackupAt!.toLocal())}'
+            : 'Never backed up')
+        : 'Connect account';
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Divider(color: AppColors.divider(isDark), height: 1),
+        InkWell(
+          onTap: () {
+            MainNavigationService.openDrawerDestination(
+              context,
+              const GoogleBackupSettingsScreen(),
+            );
+          },
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(18, 12, 14, 14),
+            child: Row(
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Icon(
+                      isConnected ? Icons.cloud_done_outlined : Icons.cloud_off_outlined,
+                      size: 20,
+                      color: isConnected ? AppColors.income : textSecondary,
+                    ),
+                    if (isConnected)
+                      Positioned(
+                        right: -2,
+                        bottom: -1,
+                        child: Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: AppColors.income,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: AppColors.surface(isDark),
+                              width: 1.2,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        statusTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: isConnected ? textPrimary : textSecondary,
+                        ),
+                      ),
+                      if (emailLine != null) ...[
+                        const SizedBox(height: 1),
+                        Text(
+                          emailLine,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: textSecondary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: isConnected ? FontWeight.w400 : FontWeight.w600,
+                          color: isConnected ? textSecondary : primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 18,
+                  color: textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

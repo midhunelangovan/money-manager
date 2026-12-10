@@ -9,6 +9,7 @@ import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/photo_preview_dialog.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../domain/entities/transaction.dart';
+import '../screens/add_edit_transaction_screen.dart';
 
 class TransactionListItem extends StatelessWidget {
   final LedgerItem item;
@@ -98,6 +99,12 @@ class TransactionListItem extends StatelessWidget {
                       title: const Text('Edit Transaction'),
                       onTap: () => Navigator.pop(ctx, 'edit'),
                     ),
+                  if (onTap != null)
+                    ListTile(
+                      leading: const Icon(Icons.copy_rounded),
+                      title: const Text('Duplicate Transaction'),
+                      onTap: () => Navigator.pop(ctx, 'duplicate'),
+                    ),
                   if (onDelete != null)
                     ListTile(
                       leading: const Icon(Icons.delete_outline_rounded, color: AppColors.expense),
@@ -111,6 +118,15 @@ class TransactionListItem extends StatelessWidget {
 
           if (action == 'edit' && onTap != null) {
             onTap?.call();
+          } else if (action == 'duplicate' && context.mounted) {
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => AddEditTransactionScreen(
+                  transaction: item,
+                  isDuplicate: true,
+                ),
+              ),
+            );
           } else if (action == 'delete' && onDelete != null && context.mounted) {
             final confirmed = await TransactionDeleteConfirmationDialog.show(
               context,

@@ -12,6 +12,8 @@ class DateFormatter {
   static String formatDate(DateTime date) => _dayMonthYear.format(date);
   static String formatTime(DateTime date) => DateFormat('h:mm a').format(date);
   static String formatDateAndTime(DateTime date) => '${_dayMonthYear.format(date)}, ${DateFormat('h:mm a').format(date)}';
+  static String formatRelativeDateAndTime(DateTime date) =>
+      '${formatRelative(date)}, ${formatTime(date)}';
 
   /// Distinguishes transactions with an actual recorded time from date-only records (midnight 00:00:00.000).
   ///

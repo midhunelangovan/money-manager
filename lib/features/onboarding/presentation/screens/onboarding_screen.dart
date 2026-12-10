@@ -37,6 +37,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   AccountType _selectedAccountType = AccountType.bank;
   AppCurrency _selectedCurrency = AppCurrency.inr;
   bool _isFinishing = false;
+  String? _googleStepMessage;
+  bool _googleStepIsError = false;
 
   @override
   void dispose() {
@@ -64,7 +66,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       }
     }
 
-    if (_currentPage < 4) {
+    if (_currentPage < 5) {
       _pageController.nextPage(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
@@ -72,6 +74,39 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } else {
       _finishOnboarding();
     }
+  }
+
+  Future<void> _handleOnboardingGoogleConnect() async {
+    final backupProvider = context.read<BackupProvider>();
+    setState(() {
+      _googleStepMessage = null;
+      _googleStepIsError = false;
+    });
+    final ok = await backupProvider.connectGoogleAccount();
+    if (!mounted) return;
+    if (ok) {
+      AppSnackBar.showSuccess(context, 'Google Account connected');
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeInOut,
+      );
+    } else {
+      final err = backupProvider.cloudErrorMessage;
+      setState(() {
+        _googleStepIsError = err != null;
+        _googleStepMessage = err ??
+            'Google Sign-In was cancelled. You can connect anytime in Settings.';
+      });
+    }
+  }
+
+  Future<void> _handleOnboardingGoogleSkip() async {
+    await context.read<SettingsProvider>().setGoogleBackupPromptSkipped(true);
+    if (!mounted) return;
+    _pageController.nextPage(
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
   }
 
   Future<void> _finishOnboarding() async {
@@ -133,7 +168,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (index) {
+                children: List.generate(6, (index) {
                   final isActive = index <= _currentPage;
                   return AnimatedContainer(
                     duration: const Duration(milliseconds: 250),
@@ -149,7 +184,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
 
-            // 5 Slides
+            // 6 Slides
             Expanded(
               child: PageView(
                 controller: _pageController,
@@ -160,6 +195,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                   _buildDisplayNameStep(isDark),
                   _buildCurrencyStep(isDark),
                   _buildPrimaryAccountStep(isDark),
+                  _buildGoogleBackupStep(isDark),
                   _buildCompletionStep(isDark),
                 ],
               ),
@@ -170,7 +206,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
               child: Row(
                 children: [
-                  if (_currentPage > 0 && _currentPage < 4) ...[
+                  if (_currentPage > 0 && _currentPage < 5) ...[
                     OutlinedButton(
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(80, 52),
@@ -184,26 +220,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       },
                       child: const Text('Back'),
                     ),
-                    const SizedBox(width: 12),
+                    if (_currentPage != 4) const SizedBox(width: 12),
                   ],
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        minimumSize: const Size.fromHeight(52),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                  if (_currentPage != 4)
+                    Expanded(
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          minimumSize: const Size.fromHeight(52),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        ),
+                        onPressed: _isFinishing ? null : _nextPage,
+                        child: _isFinishing
+                            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                            : Text(
+                                _currentPage == 0
+                                    ? 'Get Started'
+                                    : (_currentPage == 5 ? 'Start using Kals' : 'Continue'),
+                                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+                              ),
                       ),
-                      onPressed: _isFinishing ? null : _nextPage,
-                      child: _isFinishing
-                          ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                          : Text(
-                              _currentPage == 0
-                                  ? 'Get Started'
-                                  : (_currentPage == 4 ? 'Start using Kals' : 'Continue'),
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
-                            ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -499,7 +536,138 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     );
   }
 
-  // 5. Completion Slide
+  // 5. Optional Google Backup Slide
+  Widget _buildGoogleBackupStep(bool isDark) {
+    final backupProvider = context.watch<BackupProvider>();
+    final cfg = backupProvider.cloudBackupConfig;
+    final isConnected = cfg.isConnected && (cfg.connectedEmail?.isNotEmpty ?? false);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 24),
+          Center(
+            child: Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                isConnected ? Icons.cloud_done_outlined : Icons.cloud_upload_outlined,
+                color: isConnected ? AppColors.income : AppColors.primary,
+                size: 36,
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'Back up your data',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, letterSpacing: -0.3),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Connect your Google account to keep a backup of your financial data in Google Drive.',
+            style: TextStyle(
+              fontSize: 15,
+              height: 1.45,
+              color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          if (isConnected) ...[
+            const SizedBox(height: 20),
+            AppCard(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_rounded, color: AppColors.income, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      cfg.connectedEmail!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (_googleStepMessage != null) ...[
+            const SizedBox(height: 16),
+            Text(
+              _googleStepMessage!,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13.5,
+                height: 1.4,
+                color: _googleStepIsError
+                    ? AppColors.expense
+                    : (isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary),
+              ),
+            ),
+          ],
+          const SizedBox(height: 28),
+          if (isConnected)
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: _nextPage,
+              child: const Text(
+                'Continue',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
+            )
+          else ...[
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                minimumSize: const Size.fromHeight(52),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              onPressed: backupProvider.isCloudProcessing
+                  ? null
+                  : _handleOnboardingGoogleConnect,
+              icon: backupProvider.isCloudProcessing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    )
+                  : const Icon(Icons.account_circle_outlined, color: Colors.white),
+              label: const Text(
+                'Connect Google Account',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, color: Colors.white),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextButton(
+              onPressed: backupProvider.isCloudProcessing ? null : _handleOnboardingGoogleSkip,
+              child: Text(
+                'Skip for now',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // 6. Completion Slide
   Widget _buildCompletionStep(bool isDark) {
     final name = _nameController.text.trim();
     final greeting = name.isNotEmpty ? "You're all set, $name." : "You're all set.";

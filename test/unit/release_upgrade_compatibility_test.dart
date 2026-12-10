@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kals_money_manager/core/constants/app_constants.dart';
+import 'package:kals_money_manager/features/backup/data/services/google_drive_backup_client.dart';
 
 void main() {
   group('Mandatory Production In-Place Upgrade Compatibility', () {
@@ -31,6 +32,25 @@ void main() {
       expect(AppConstants.databaseName, 'kals_money_manager_v2.db');
       expect(AppConstants.databaseVersion, 1);
       expect(AppConstants.backupSchemaVersion, 1);
+    });
+
+    test('configures Web OAuth serverClientId and drive.appdata scope without client secrets', () {
+      expect(GoogleDriveBackupClient.googleServerClientId, isNotEmpty);
+      expect(
+        GoogleDriveBackupClient.googleServerClientId,
+        endsWith('.apps.googleusercontent.com'),
+      );
+      expect(
+        GoogleDriveBackupClient.driveAppDataScope,
+        'https://www.googleapis.com/auth/drive.appdata',
+      );
+
+      final clientSource = File(
+        'lib/features/backup/data/services/google_drive_backup_client.dart',
+      ).readAsStringSync();
+      expect(clientSource, contains('serverClientId: serverClientId'));
+      expect(clientSource, isNot(contains('GOCSPX-')));
+      expect(clientSource, isNot(contains('client_secret')));
     });
   });
 }

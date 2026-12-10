@@ -328,19 +328,72 @@ class TransactionRepositoryImpl implements TransactionRepository {
     }
     final db = await appDatabase.database;
     await db.transaction((txn) async {
+      final existingMaps = await txn.query(
+        DbTables.transactions,
+        where: '${DbColumns.id} = ?',
+        whereArgs: [transaction.id],
+        limit: 1,
+      );
+      if (existingMaps.isEmpty) {
+        throw DatabaseException('Transaction not found with ID ${transaction.id}');
+      }
+      final existing = TransactionModel.fromMap(existingMaps.first);
       final now = DateTime.now();
-      final model = TransactionModel.fromEntity(transaction.copyWith(updatedAt: now));
-      final count = await txn.update(
+
+      final meaningfulChange = existing.amount.units != transaction.amount.units ||
+          existing.transactionType != transaction.transactionType ||
+          existing.accountId != transaction.accountId ||
+          existing.categoryId != transaction.categoryId ||
+          existing.date != transaction.date ||
+          existing.description.trim() != transaction.description.trim() ||
+          (existing.notes ?? '').trim() != (transaction.notes ?? '').trim();
+
+      // Always preserve original createdAt across edits
+      final updatedEntity = transaction.copyWith(
+        createdAt: existing.createdAt,
+        updatedAt: meaningfulChange ? now : existing.updatedAt,
+      );
+      final model = TransactionModel.fromEntity(updatedEntity);
+      await txn.update(
         DbTables.transactions,
         model.toMap(),
         where: '${DbColumns.id} = ?',
         whereArgs: [transaction.id],
       );
-      if (count == 0) {
-        throw DatabaseException('Transaction not found with ID ${transaction.id}');
+
+      if (!meaningfulChange) {
+        return;
       }
 
-      // Record audit history entry for modification
+      // Backfill a baseline CREATED snapshot for older transactions edited for the first time
+      final existingLogs = await txn.query(
+        DbTables.transactionAuditLogs,
+        columns: [DbColumns.id],
+        where: '${DbColumns.transactionId} = ? AND ${DbColumns.operation} = ?',
+        whereArgs: [transaction.id, AuditOperation.created.toDbString()],
+        limit: 1,
+      );
+      if (existingLogs.isEmpty) {
+        final baselineLog = AuditLogModel(
+          id: IdGenerator.generate(),
+          transactionId: existing.id,
+          operation: AuditOperation.created,
+          amount: existing.amount,
+          accountId: existing.accountId,
+          categoryId: existing.categoryId,
+          date: existing.date,
+          description: existing.description,
+          notes: existing.notes,
+          changedAt: existing.createdAt,
+        );
+        await txn.insert(
+          DbTables.transactionAuditLogs,
+          baselineLog.toMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+
+      // Record audit history entry for meaningful modification
       final auditLog = AuditLogModel(
         id: IdGenerator.generate(),
         transactionId: transaction.id,

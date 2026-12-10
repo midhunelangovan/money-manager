@@ -1,17 +1,22 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../data/services/automatic_export_service.dart';
 import '../../data/services/backup_service.dart';
 import '../../data/services/excel_export_service.dart';
+import '../../data/services/google_backup_scheduler.dart';
+import '../../data/services/google_backup_service.dart';
 import '../../data/services/integrity_service.dart';
+import '../../domain/entities/cloud_backup_models.dart';
 
 class BackupProvider extends ChangeNotifier {
   final BackupService backupService;
   final ExcelExportService excelExportService;
   final IntegrityService integrityService;
   final AutomaticExportService? automaticExportService;
+  final GoogleBackupService? googleBackupService;
   final NotificationService? notificationService;
 
   BackupProvider({
@@ -19,26 +24,185 @@ class BackupProvider extends ChangeNotifier {
     required this.excelExportService,
     required this.integrityService,
     this.automaticExportService,
+    this.googleBackupService,
     this.notificationService,
   }) {
     loadAutoExportConfig();
+    loadCloudBackupConfig();
   }
 
   bool _isProcessing = false;
+  bool _isCloudProcessing = false;
   String? _statusMessage;
   String? _errorMessage;
+  String? _cloudErrorMessage;
   IntegrityReport? _latestIntegrityReport;
   File? _lastExportFile;
   File? _lastBackupFile;
   AutoExportConfig _autoExportConfig = const AutoExportConfig();
+  CloudBackupConfig _cloudBackupConfig = const CloudBackupConfig();
+  List<CloudBackupSnapshotMetadata> _cloudBackups = const [];
+  CloudConflictCheckResult? _cloudConflict;
 
   bool get isProcessing => _isProcessing;
+  bool get isCloudProcessing => _isCloudProcessing;
   String? get statusMessage => _statusMessage;
   String? get errorMessage => _errorMessage;
+  String? get cloudErrorMessage => _cloudErrorMessage;
   IntegrityReport? get latestIntegrityReport => _latestIntegrityReport;
   File? get lastExportFile => _lastExportFile;
   File? get lastBackupFile => _lastBackupFile;
   AutoExportConfig get autoExportConfig => _autoExportConfig;
+  CloudBackupConfig get cloudBackupConfig => _cloudBackupConfig;
+  List<CloudBackupSnapshotMetadata> get cloudBackups => _cloudBackups;
+  CloudConflictCheckResult? get cloudConflict => _cloudConflict;
+
+  Future<void> loadCloudBackupConfig() async {
+    if (googleBackupService == null) return;
+    try {
+      _cloudBackupConfig = await googleBackupService!.loadConfig();
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<bool> connectGoogleAccount() async {
+    if (googleBackupService == null) return false;
+    _isCloudProcessing = true;
+    _cloudErrorMessage = null;
+    notifyListeners();
+    try {
+      _cloudBackupConfig = await googleBackupService!.connectGoogleAccount();
+      return _cloudBackupConfig.isConnected;
+    } catch (e) {
+      _cloudErrorMessage = e.toString();
+      return false;
+    } finally {
+      _isCloudProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> switchGoogleAccount() async {
+    if (googleBackupService == null) return false;
+    final previousEmail = _cloudBackupConfig.connectedEmail;
+    _isCloudProcessing = true;
+    _cloudErrorMessage = null;
+    notifyListeners();
+    try {
+      _cloudBackupConfig = await googleBackupService!.switchGoogleAccount();
+      final switched = _cloudBackupConfig.connectedEmail != null &&
+          _cloudBackupConfig.connectedEmail != previousEmail;
+      if (switched) {
+        _cloudBackups = await googleBackupService!.listCloudBackups();
+        _cloudConflict = await googleBackupService!.checkConflictStatus();
+      }
+      return switched;
+    } catch (e) {
+      _cloudErrorMessage = e.toString();
+      return false;
+    } finally {
+      _isCloudProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> disconnectGoogleAccount() async {
+    if (googleBackupService == null) return;
+    _isCloudProcessing = true;
+    _cloudErrorMessage = null;
+    notifyListeners();
+    try {
+      await GoogleBackupScheduler.cancel();
+      _cloudBackupConfig = await googleBackupService!.disconnectGoogleAccount();
+      _cloudBackups = const [];
+      _cloudConflict = null;
+    } catch (e) {
+      _cloudErrorMessage = e.toString();
+    } finally {
+      _isCloudProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> updateCloudAutoBackup({
+    required bool enabled,
+    required CloudBackupFrequency frequency,
+    required TimeOfDay preferredTime,
+    int? retentionCount,
+  }) async {
+    if (googleBackupService == null) return;
+    await googleBackupService!.saveAutoBackupSettings(
+      enabled: enabled,
+      frequency: frequency,
+      preferredTime: preferredTime,
+      retentionCount: retentionCount,
+    );
+    _cloudBackupConfig = await googleBackupService!.loadConfig();
+    await GoogleBackupScheduler.scheduleOrUpdate(_cloudBackupConfig);
+    notifyListeners();
+  }
+
+  Future<CloudBackupSnapshotMetadata?> runCloudBackupNow() async {
+    if (googleBackupService == null) return null;
+    _isCloudProcessing = true;
+    _cloudErrorMessage = null;
+    notifyListeners();
+    try {
+      final meta = await googleBackupService!.backUpNow();
+      _cloudBackupConfig = await googleBackupService!.loadConfig();
+      _cloudBackups = await googleBackupService!.listCloudBackups();
+      _cloudConflict = await googleBackupService!.checkConflictStatus();
+      return meta;
+    } catch (e) {
+      _cloudErrorMessage = e.toString();
+      _cloudBackupConfig = await googleBackupService!.loadConfig();
+      return null;
+    } finally {
+      _isCloudProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> refreshCloudBackups() async {
+    if (googleBackupService == null) return;
+    _isCloudProcessing = true;
+    _cloudErrorMessage = null;
+    notifyListeners();
+    try {
+      _cloudBackups = await googleBackupService!.listCloudBackups();
+      _cloudConflict = await googleBackupService!.checkConflictStatus();
+    } catch (e) {
+      _cloudErrorMessage = e.toString();
+    } finally {
+      _isCloudProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> restoreFromCloudBackup(CloudBackupSnapshotMetadata snapshot) async {
+    if (googleBackupService == null) return false;
+    _isCloudProcessing = true;
+    _cloudErrorMessage = null;
+    notifyListeners();
+    try {
+      await googleBackupService!.restoreFromCloudBackup(snapshot);
+      _cloudBackupConfig = await googleBackupService!.loadConfig();
+      return true;
+    } catch (e) {
+      _cloudErrorMessage = e.toString();
+      return false;
+    } finally {
+      _isCloudProcessing = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> markCloudBackupPendingIfEnabled() async {
+    if (googleBackupService == null) return;
+    await googleBackupService!.markDatabaseChanged();
+    _cloudBackupConfig = await googleBackupService!.loadConfig();
+    notifyListeners();
+  }
 
   Future<void> loadAutoExportConfig() async {
     if (automaticExportService != null) {

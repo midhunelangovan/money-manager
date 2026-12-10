@@ -8,6 +8,7 @@ import '../../../../core/services/attachment_service.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utilities/app_logger.dart';
 import '../../../../core/utilities/app_snack_bar.dart';
+import '../../../../core/utilities/date_formatter.dart';
 import '../../../../core/utilities/focus_utils.dart';
 import '../../../../core/utilities/id_generator.dart';
 import '../../../../core/utilities/indian_number_formatter.dart';
@@ -27,7 +28,9 @@ import '../../../categories/presentation/screens/categories_screen.dart';
 import '../../../settings/presentation/providers/settings_provider.dart';
 import '../../../transfers/domain/entities/transfer.dart';
 import '../../../transfers/presentation/providers/transfer_provider.dart';
+import '../../domain/entities/audit_log.dart';
 import '../../domain/entities/transaction.dart';
+import '../../domain/services/transaction_ux_helpers.dart';
 import '../providers/transaction_provider.dart';
 
 enum EntryMode { expense, income, transfer }
@@ -39,6 +42,7 @@ class AddEditTransactionScreen extends StatefulWidget {
   final EntryMode initialMode;
   final String? initialAccountId;
   final DateTime? initialDate;
+  final bool isDuplicate;
 
   const AddEditTransactionScreen({
     super.key,
@@ -48,6 +52,7 @@ class AddEditTransactionScreen extends StatefulWidget {
     this.initialMode = EntryMode.expense,
     this.initialAccountId,
     this.initialDate,
+    this.isDuplicate = false,
   });
 
   @override
@@ -60,6 +65,9 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   late TextEditingController _descriptionController;
   late DateTime _selectedDate;
   late FocusNode _amountFocusNode;
+  late FocusNode _noteFocusNode;
+  String? _noteSuggestion;
+  Future<List<TransactionAuditLog>>? _auditLogsFuture;
 
   String? _selectedAccountId;
   String? _selectedDestinationAccountId;
@@ -84,6 +92,9 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
   void initState() {
     super.initState();
     _amountFocusNode = FocusNode();
+    _noteFocusNode = FocusNode();
+    _noteFocusNode = FocusNode();
+    _noteFocusNode = FocusNode();
 
     // Determine Mode & pre-populate
     if (widget.transaction != null) {
@@ -163,6 +174,12 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     }
 
     // Capture initial snapshot
+    if (widget.isDuplicate) {
+      _selectedDate = DateTime.now();
+      _createdAt = DateTime.now();
+      _receiptPaths = [];
+    }
+
     _initialMode = _mode;
     _initialAmountText = _amountController.text.trim();
     _initialDescriptionText = _descriptionController.text.trim();
@@ -171,17 +188,76 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     _initialDestinationAccountId = _selectedDestinationAccountId;
     _initialCategoryId = _selectedCategoryId;
     _initialReceiptPaths = List.from(_receiptPaths);
+
+    _descriptionController.addListener(_refreshNoteSuggestion);
+    _noteFocusNode.addListener(_refreshNoteSuggestion);
+
+    if (_isEditing && _mode != EntryMode.transfer) {
+      final txId = widget.transaction?.id ?? widget.initialTransaction?.id;
+      if (txId != null) {
+        _auditLogsFuture = context
+            .read<TransactionProvider>()
+            .repository
+            .getAuditLogsForTransaction(txId);
+      }
+    }
+  }
+
+  void _refreshNoteSuggestion() {
+    if (!mounted) return;
+    if (!_noteFocusNode.hasFocus) {
+      if (_noteSuggestion != null) {
+        setState(() => _noteSuggestion = null);
+      }
+      return;
+    }
+    final history = context.read<TransactionProvider>().allLedgerItems;
+    final next = NoteSuggestionEngine.bestSuggestion(
+      input: _descriptionController.text,
+      history: history,
+    );
+    if (next != _noteSuggestion) {
+      setState(() => _noteSuggestion = next);
+    }
+  }
+
+  void _applyNoteSuggestion(String suggestion) {
+    _descriptionController.value = TextEditingValue(
+      text: suggestion,
+      selection: TextSelection.collapsed(offset: suggestion.length),
+    );
+    setState(() => _noteSuggestion = null);
+  }
+
+  void _openDuplicateTransaction() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AddEditTransactionScreen(
+          transaction: widget.transaction,
+          initialTransaction: widget.initialTransaction,
+          initialTransfer: widget.initialTransfer,
+          isDuplicate: true,
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _descriptionController.removeListener(_refreshNoteSuggestion);
+    _noteFocusNode.removeListener(_refreshNoteSuggestion);
+    _noteFocusNode.dispose();
     _amountFocusNode.dispose();
     _amountController.dispose();
     _descriptionController.dispose();
     super.dispose();
   }
 
-  bool get _isEditing => widget.transaction != null || widget.initialTransaction != null || widget.initialTransfer != null;
+  bool get _isEditing =>
+      !widget.isDuplicate &&
+      (widget.transaction != null ||
+          widget.initialTransaction != null ||
+          widget.initialTransfer != null);
 
   bool _isSameDay(DateTime a, DateTime b) {
     return a.year == b.year && a.month == b.month && a.day == b.day;
@@ -773,13 +849,15 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     final selectedAccount = accountProvider.accounts.where((a) => a.id == _selectedAccountId).firstOrNull;
     final selectedDestAccount = accountProvider.accounts.where((a) => a.id == _selectedDestinationAccountId).firstOrNull;
 
-    // Filter categories for active mode (Expenses / Income)
+    // Filter and rank active categories for active mode (Expenses / Income)
     final activeCatType = _mode == EntryMode.income ? CategoryType.income : CategoryType.expense;
-    final modeCategories = categoryProvider.categories.where((c) => c.type == activeCatType).toList();
+    final txHistory = context.watch<TransactionProvider>().allLedgerItems;
+    final modeCategories = CategoryUsageRanker.rankCategories(
+      categories: categoryProvider.categories,
+      history: txHistory,
+      type: activeCatType,
+    );
 
-    // Reconstruct 8 items for Wireframe B:
-    // Row 1: Split Pays, Food, Repays, Invest.
-    // Row 2: Transp., Family, Transfers, More
     final gridItems = _buildWireframeCategories(modeCategories);
 
     return PopScope(
@@ -808,6 +886,12 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
               title: _isEditing ? 'Edit Transaction' : 'Add Transactions',
               centerTitle: false,
               actions: [
+                if (_isEditing)
+                  IconButton(
+                    icon: const Icon(Icons.copy_rounded, color: Colors.white, size: 22),
+                    tooltip: 'Duplicate Transaction',
+                    onPressed: _openDuplicateTransaction,
+                  ),
                 if (_isEditing)
                   IconButton(
                     icon: const Icon(Icons.delete_outline_rounded, color: Colors.white, size: 24),
@@ -1127,16 +1211,82 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
                 // 6. Comment Section (Integrated warm neutral surface)
                 AppTextField(
                   controller: _descriptionController,
+                  focusNode: _noteFocusNode,
                   label: 'Comment',
                   hintText: 'Add a note...',
                   maxLines: 2,
                   minLines: 1,
                 ),
+                if (_noteSuggestion != null) ...[
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: InkWell(
+                      onTap: () => _applyNoteSuggestion(_noteSuggestion!),
+                      borderRadius: BorderRadius.circular(20),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: (isDark ? AppColors.darkPrimary : AppColors.primary)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: (isDark ? AppColors.darkPrimary : AppColors.primary)
+                                .withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.lightbulb_outline_rounded,
+                              size: 15,
+                              color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                _noteSuggestion!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
 
                 const SizedBox(height: 24),
 
                 // 7. Photo Attachments Section
                 _buildPhotoSection(isDark),
+
+                if (_isEditing && _createdAt != null) ...[
+                  const SizedBox(height: 20),
+                  Text(
+                    'Created on ${DateFormatter.formatDateAndTime(_createdAt!.toLocal())}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted,
+                    ),
+                  ),
+                ],
+
+                if (_isEditing && _auditLogsFuture != null) ...[
+                  const SizedBox(height: 14),
+                  _buildAuditHistorySection(
+                    isDark: isDark,
+                    settings: settings,
+                    categoryProvider: categoryProvider,
+                  ),
+                ],
 
                 const SizedBox(height: 16),
               ],
@@ -1467,101 +1617,124 @@ class _AddEditTransactionScreenState extends State<AddEditTransactionScreen> {
     );
   }
 
-  List<_TransactionCategoryItem> _buildWireframeCategories(List<Category> allCategories) {
+  Widget _buildAuditHistorySection({
+    required bool isDark,
+    required SettingsProvider settings,
+    required CategoryProvider categoryProvider,
+  }) {
+    final categoryTypesById = {
+      for (final c in categoryProvider.categories) c.id: c.type,
+    };
+    return FutureBuilder<List<TransactionAuditLog>>(
+      future: _auditLogsFuture,
+      builder: (context, snapshot) {
+        final logs = snapshot.data ?? const <TransactionAuditLog>[];
+        final entries = AuditHistoryFormatter.buildEntries(
+          logs: logs,
+          createdAt: _createdAt ?? DateTime.now(),
+          updatedAt: widget.transaction?.updatedAt ?? widget.initialTransaction?.updatedAt,
+          currency: settings.currency,
+          categoryTypesById: categoryTypesById,
+        );
+        if (entries.isEmpty) return const SizedBox.shrink();
+
+        return Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: AppColors.surfaceCard(isDark),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.border(isDark)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Activity',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary(isDark),
+                ),
+              ),
+              const SizedBox(height: 10),
+              for (var i = 0; i < entries.length; i++) ...[
+                if (i > 0) const SizedBox(height: 8),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.darkTextMuted : AppColors.lightTextMuted,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entries[i].title,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimary(isDark),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            entries[i].subtitle,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark
+                                  ? AppColors.darkTextSecondary
+                                  : AppColors.lightTextSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  List<_TransactionCategoryItem> _buildWireframeCategories(List<Category> rankedCategories) {
     final result = <_TransactionCategoryItem>[];
+    final visibleCats = rankedCategories.take(6).toList();
 
-    if (_mode == EntryMode.income) {
-      // Income Mode: Use user's real Income categories
-      final visibleCats = allCategories.take(6).toList();
-
-      if (_selectedCategoryId != null) {
-        final isAlreadyPresent = visibleCats.any((c) => c.id == _selectedCategoryId);
-        if (!isAlreadyPresent) {
-          final selCat = allCategories.where((c) => c.id == _selectedCategoryId).firstOrNull;
-          if (selCat != null) {
-            if (visibleCats.length >= 6) {
-              visibleCats[visibleCats.length - 1] = selCat;
-            } else {
-              visibleCats.add(selCat);
-            }
+    // Ensure a selected category (e.g. from More or editing older tx) stays visible
+    if (_selectedCategoryId != null) {
+      final isAlreadyPresent = visibleCats.any((c) => c.id == _selectedCategoryId);
+      if (!isAlreadyPresent) {
+        final selCat = rankedCategories.where((c) => c.id == _selectedCategoryId).firstOrNull;
+        if (selCat != null) {
+          if (visibleCats.length >= 6) {
+            visibleCats[visibleCats.length - 1] = selCat;
+          } else {
+            visibleCats.add(selCat);
           }
         }
       }
+    }
 
-      for (final cat in visibleCats) {
-        result.add(_TransactionCategoryItem(
-          label: cat.name,
-          icon: cat.iconData,
-          color: cat.color != null ? Color(cat.color!) : const Color(0xFF475569),
-          categoryId: cat.id,
-        ));
-      }
-    } else {
-      // Expense Mode: Map wireframe definitions strictly to UNIQUE user categories
-      final wireframeDefs = [
-        (label: 'Split Pays', icon: Icons.call_split_rounded, keywords: ['split', 'share', 'bill']),
-        (label: 'Food', icon: Icons.restaurant_rounded, keywords: ['food', 'dining', 'groceries', 'eating']),
-        (label: 'Repays', icon: Icons.handshake_rounded, keywords: ['repay', 'debt', 'lend', 'settle']),
-        (label: 'Invest.', icon: Icons.trending_up_rounded, keywords: ['invest', 'stock', 'mutual', 'sip']),
-        (label: 'Transp.', icon: Icons.directions_car_rounded, keywords: ['transport', 'car', 'fuel', 'cab', 'travel']),
-        (label: 'Family', icon: Icons.family_restroom_rounded, keywords: ['family', 'kids', 'contribution', 'home']),
-      ];
-
-      final matches = List<Category?>.filled(wireframeDefs.length, null);
-      final usedIds = <String>{};
-
-      // Pass 1: Semantic keyword & name matches
-      for (var i = 0; i < wireframeDefs.length; i++) {
-        final def = wireframeDefs[i];
-        for (final cat in allCategories) {
-          if (usedIds.contains(cat.id)) continue;
-          final name = cat.name.toLowerCase();
-          if (name == def.label.toLowerCase() || def.keywords.any((k) => name.contains(k))) {
-            matches[i] = cat;
-            usedIds.add(cat.id);
-            break;
-          }
-        }
-      }
-
-      // Pass 2: Fill remaining empty slots with unassigned categories
-      for (var i = 0; i < wireframeDefs.length; i++) {
-        if (matches[i] == null) {
-          final unassigned = allCategories.where((c) => !usedIds.contains(c.id)).firstOrNull;
-          if (unassigned != null) {
-            matches[i] = unassigned;
-            usedIds.add(unassigned.id);
-          }
-        }
-      }
-
-      for (var i = 0; i < wireframeDefs.length; i++) {
-        final def = wireframeDefs[i];
-        final matched = matches[i];
-        result.add(_TransactionCategoryItem(
-          label: def.label,
-          icon: matched != null ? matched.iconData : def.icon,
-          color: matched?.color != null ? Color(matched!.color!) : const Color(0xFF475569),
-          categoryId: matched?.id,
-        ));
-      }
-
-      // If a category is selected (e.g. editing existing transaction or selected via More)
-      // ensure it is visible in the grid rather than hidden
-      if (_selectedCategoryId != null) {
-        final isAlreadyPresent = result.any((r) => r.categoryId == _selectedCategoryId);
-        if (!isAlreadyPresent) {
-          final selCat = allCategories.where((c) => c.id == _selectedCategoryId).firstOrNull;
-          if (selCat != null && result.isNotEmpty) {
-            result[result.length - 1] = _TransactionCategoryItem(
-              label: selCat.name,
-              icon: selCat.iconData,
-              color: selCat.color != null ? Color(selCat.color!) : const Color(0xFF475569),
-              categoryId: selCat.id,
-            );
-          }
-        }
-      }
+    for (final cat in visibleCats) {
+      result.add(_TransactionCategoryItem(
+        label: cat.name,
+        icon: cat.iconData,
+        color: cat.color != null ? Color(cat.color!) : const Color(0xFF475569),
+        categoryId: cat.id,
+      ));
     }
 
     // 7. Transfers

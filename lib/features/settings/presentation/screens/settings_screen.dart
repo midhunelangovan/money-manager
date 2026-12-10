@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/app_card.dart';
 import '../../../../core/widgets/app_drawer.dart';
 import '../../../../core/widgets/app_header.dart';
+import '../../../backup/presentation/screens/google_backup_settings_screen.dart';
 import '../../../categories/presentation/screens/categories_screen.dart';
 import '../../../reminders/presentation/screens/reminders_screen.dart';
 import '../providers/settings_provider.dart';
@@ -75,7 +76,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         fontWeight: FontWeight.w600,
                         color: isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary,
                       ),
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
                     if (subtitle != null && subtitle.isNotEmpty) ...[
@@ -213,6 +214,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             Navigator.push(
                               context,
                               MaterialPageRoute(builder: (_) => const DataStorageSettingsScreen()),
+                            );
+                          },
+                        ),
+                        Divider(height: 1, indent: 76, endIndent: 16, color: isDark ? AppColors.darkBorderSubtle : null),
+                        _buildSettingsRow(
+                          context: context,
+                          icon: Icons.cloud_outlined,
+                          title: 'Google Backup & Sync',
+                          subtitle: 'Optional private Google Drive backup & restore',
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(builder: (_) => const GoogleBackupSettingsScreen()),
                             );
                           },
                         ),

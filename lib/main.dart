@@ -23,6 +23,8 @@ import 'features/backup/data/services/automatic_export_service.dart';
 import 'features/backup/data/services/backup_service.dart';
 import 'features/backup/data/services/excel_export_service.dart';
 import 'features/backup/data/services/excel_import_service.dart';
+import 'features/backup/data/services/google_backup_scheduler.dart';
+import 'features/backup/data/services/google_backup_service.dart';
 import 'features/backup/data/services/integrity_service.dart';
 import 'features/backup/presentation/providers/backup_provider.dart';
 import 'features/backup/presentation/providers/excel_import_provider.dart';
@@ -137,11 +139,20 @@ void main() async {
     backupService: backupService,
     excelExportService: excelExportService,
   );
+  final googleBackupService = GoogleBackupService(
+    database: db,
+    backupService: backupService,
+  );
   // Reconcile automatic export scheduling and catch up any missed exports
   automaticExportService.reconcileAndCatchUpIfDue().catchError((e) {
     AppLogger.log('KALS_AUTO_EXPORT', 'Startup reconciliation failed: $e');
     return false;
   });
+  googleBackupService.loadConfig().then((cfg) {
+    if (cfg.isConnected && cfg.autoBackupEnabled) {
+      GoogleBackupScheduler.scheduleOrUpdate(cfg);
+    }
+  }).catchError((_) {});
 
   runApp(
     MultiProvider(
@@ -176,6 +187,7 @@ void main() async {
             excelExportService: excelExportService,
             integrityService: integrityService,
             automaticExportService: automaticExportService,
+            googleBackupService: googleBackupService,
           ),
         ),
         ChangeNotifierProvider(

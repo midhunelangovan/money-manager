@@ -209,6 +209,13 @@ class SettingsProvider extends ChangeNotifier {
     _db.setSetting('is_onboarding_completed', completed ? 'true' : 'false');
   }
 
+  Future<void> setGoogleBackupPromptSkipped(bool skipped) async {
+    await _db.setSetting(
+      'google_onboarding_prompt_skipped',
+      skipped ? 'true' : 'false',
+    );
+  }
+
   void setProfileName(String name) {
     final trimmed = name.trim();
     if (trimmed.isNotEmpty && _profileName != trimmed) {

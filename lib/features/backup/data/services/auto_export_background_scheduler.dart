@@ -14,6 +14,8 @@ import '../../../transfers/data/repositories/transfer_repository_impl.dart';
 import 'automatic_export_service.dart';
 import 'backup_service.dart';
 import 'excel_export_service.dart';
+import 'google_backup_scheduler.dart';
+import 'google_backup_service.dart';
 
 const String kAutoExportTaskName = 'kals_auto_export_task';
 const String kAutoExportUniqueWorkName = 'kals_automatic_export_work';
@@ -35,6 +37,24 @@ void autoExportCallbackDispatcher() {
       await NotificationService().initialize();
 
       final db = AppDatabase.instance;
+
+      if (taskName == kGoogleCloudBackupTaskName) {
+        final cloudService = GoogleBackupService(database: db);
+        final ran = await cloudService.runScheduledBackupIfDue();
+        final cfg = await cloudService.loadConfig();
+        if (cfg.isConnected && cfg.autoBackupEnabled) {
+          await GoogleBackupScheduler.scheduleOrUpdate(
+            cfg,
+            nextRunTime: cloudService.calculateNextRun(cfg),
+          );
+        }
+        AppLogger.log(
+          'KALS_CLOUD_BACKUP',
+          'Background WorkManager cloud backup completed in ${stopwatch.elapsedMilliseconds}ms (executed=$ran)',
+        );
+        return Future.value(true);
+      }
+
       final accountRepo = AccountRepositoryImpl(database: db);
       final categoryRepo = CategoryRepositoryImpl(database: db);
       final txRepo = TransactionRepositoryImpl(database: db);

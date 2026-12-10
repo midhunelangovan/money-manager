@@ -58,6 +58,7 @@ class BackupPayload {
   final List<Map<String, dynamic>> transfers;
   final List<Map<String, dynamic>> recurringTransactions;
   final List<Map<String, dynamic>> reminders;
+  final List<Map<String, dynamic>> transactionAuditLogs;
   final Map<String, String>? attachments;
 
   const BackupPayload({
@@ -68,6 +69,7 @@ class BackupPayload {
     required this.transfers,
     required this.recurringTransactions,
     this.reminders = const [],
+    this.transactionAuditLogs = const [],
     this.attachments,
   });
 
@@ -79,6 +81,7 @@ class BackupPayload {
         'transfers': transfers,
         'recurring_transactions': recurringTransactions,
         'reminders': reminders,
+        if (transactionAuditLogs.isNotEmpty) 'transaction_audit_logs': transactionAuditLogs,
         if (attachments != null && attachments!.isNotEmpty) 'attachments': attachments,
       };
 
@@ -91,6 +94,7 @@ class BackupPayload {
       transfers: List<Map<String, dynamic>>.from(map['transfers'] as List? ?? []),
       recurringTransactions: List<Map<String, dynamic>>.from(map['recurring_transactions'] as List? ?? []),
       reminders: List<Map<String, dynamic>>.from(map['reminders'] as List? ?? []),
+      transactionAuditLogs: List<Map<String, dynamic>>.from(map['transaction_audit_logs'] as List? ?? []),
       attachments: map['attachments'] != null ? Map<String, String>.from(map['attachments'] as Map) : null,
     );
   }
@@ -112,6 +116,7 @@ class BackupService {
     final transfers = await db.query(DbTables.transfers);
     final recurring = await db.query(DbTables.recurringTransactions);
     final reminders = await db.query(DbTables.reminders);
+    final auditLogs = await db.query(DbTables.transactionAuditLogs);
     final attachments = await AttachmentService.exportAttachmentsForBackup();
 
     final recordCounts = {
@@ -151,6 +156,7 @@ class BackupService {
       transfers: transfers,
       recurringTransactions: recurring,
       reminders: reminders,
+      transactionAuditLogs: auditLogs,
       attachments: attachments,
     );
   }
@@ -299,6 +305,8 @@ class BackupService {
 
       try {
         // Clear all existing data
+        await txn.delete(DbTables.transactionAuditLogs);
+        await txn.delete(DbTables.transactionAuditLogs);
         await txn.delete(DbTables.transactions);
         await txn.delete(DbTables.transfers);
         await txn.delete(DbTables.recurringTransactions);
@@ -323,6 +331,16 @@ class BackupService {
         }
         for (final tr in payload.transfers) {
           await txn.insert(DbTables.transfers, tr);
+        }
+        for (final log in payload.transactionAuditLogs) {
+          await txn.insert(DbTables.transactionAuditLogs, log);
+        }
+        for (final log in payload.transactionAuditLogs) {
+          await txn.insert(
+            DbTables.transactionAuditLogs,
+            log,
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
         }
 
         // Re-enable and verify foreign keys
